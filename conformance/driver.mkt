@@ -12,7 +12,7 @@ fn take(out: &mut [u8], n: usize) uses io {
 
 pub fn main() -> u8 uses io {
     let mut cases: usize = 0;
-    while cases < 496 decreases 496 - cases {
+    while cases < 620 decreases 620 - cases {
         let tag = byte();
         let variant = if tag == 0 { Variant::Bech32 } else { Variant::Bech32m };
         let len = byte() as usize;
@@ -24,11 +24,32 @@ pub fn main() -> u8 uses io {
         let mut data = [0u8; 635];
         take(&mut data, size);
         let actual = bech32_checksum::digits(variant, &hrp, len, &data, size);
+        let mut text = [25u8; 1023];
+        let encoded = bech32_checksum::encode(variant, &hrp, len, &data, size, &mut text);
         if byte() == 1 {
+            let low = byte() as usize;
+            let high = byte() as usize;
+            let length = low + high * 256;
+            let mut expected_text = [25u8; 1023];
+            take(&mut expected_text, length);
+            assert encoded == Some(length) && expected_text == text;
+            let mut decoded = [0u8; 635];
+            let decoded_size = bech32_checksum::decode(variant, &hrp, len, &text, length, &mut decoded);
+            assert decoded_size == Some(size) && data == decoded;
+            let mut i: usize = 0;
+            while i < length decreases length - i {
+                if text[i] >= 97 && text[i] <= 122 { text[i] = text[i] - 32; }
+                i += 1;
+            }
+            let uppercase = bech32_checksum::decode(variant, &hrp, len, &text, length, &mut decoded);
+            assert uppercase == Some(size) && decoded == data;
+            text[length-1] = if text[length-1] == 81 { 80u8 } else { 81u8 };
+            let bad = bech32_checksum::decode(variant, &hrp, len, &text, length, &mut decoded);
+            assert bad == None && decoded == data;
             let mut expected = [0u8; 6];
             take(&mut expected, 6);
             assert actual == Some(expected);
-        } else { assert actual == None; }
+        } else { assert actual == None && encoded == None && text == [25u8; 1023]; }
         cases += 1;
     }
     let end = read_byte(); assert end == None;

@@ -13,3 +13,26 @@ pub fn digits(
     data: &[u8],
     size: usize,
 ) -> Option<[u8; 6]>;
+
+/// Encode binary data as a lowercase Bech32 or Bech32m string in caller storage.
+/// On refusal the output remains unchanged.
+pub fn encode(
+    variant: Variant,
+    hrp: &[u8],
+    hrp_len: usize,
+    data: &[u8],
+    size: usize,
+    output: &mut [u8],
+) -> Option<usize>;
+
+/// Check a Bech32 or Bech32m string with the selected HRP and decode its binary payload.
+/// Ordinary checked strings accept either uniform case and discard leftover data bits,
+/// matching rust-bech32 CheckedHrpstring::byte_iter. On refusal output remains unchanged.
+pub fn decode(
+    variant: Variant,
+    hrp: &[u8],
+    hrp_len: usize,
+    text: &[u8],
+    size: usize,
+    output: &mut [u8],
+) -> Option<usize>;

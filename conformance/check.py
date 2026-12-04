@@ -9,13 +9,14 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--rlib", type=Path, required=True)
+parser.add_argument("--zip32-rlib", type=Path, required=True)
 parser.add_argument("--kamotsu", type=Path, required=True)
 args = parser.parse_args()
 with tempfile.TemporaryDirectory(prefix="bech32-comparison-") as temp:
     root = Path(temp).resolve()
     crate = args.rlib.resolve(strict=True)
     subprocess.run(["rustc", "--edition=2024", HERE / "reference.rs", "--extern", f"bech32={crate}",
-                    "-L", f"dependency={crate.parent}", "-o", root / "oracle"], check=True)
+                    "--extern", f"zip32={args.zip32_rlib.resolve(strict=True)}", "-L", f"dependency={crate.parent}", "-o", root / "oracle"], check=True)
     (root / "src").mkdir()
     (root / "src/main.mkt").write_bytes((HERE / "driver.mkt").read_bytes())
     (root / "Kamotsu.toml").write_text(
@@ -24,6 +25,6 @@ with tempfile.TemporaryDirectory(prefix="bech32-comparison-") as temp:
     subprocess.run([args.kamotsu.resolve(), "build"], cwd=root, check=True)
     fixtures = subprocess.check_output([root / "oracle"])
     count = int(subprocess.check_output([root / "target/debug/parity"], input=fixtures))
-    if count != 496:
+    if count != 620:
         raise AssertionError(f"unexpected comparison count {count}")
-    print(f"{count} checksums and refusals matched Rust bech32.")
+    print(f"{count} encodings and refusals matched Rust bech32, including the ZIP32 fingerprint consumer.")
