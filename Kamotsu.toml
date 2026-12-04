@@ -1,0 +1,10 @@
+[package]
+name = "bech32"
+version = "0.1.0"
+edition = "2027"
+
+[toolchain]
+makoto = "0.1.0"
+
+[library]
+modules = ["bech32_checksum"]

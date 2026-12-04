@@ -1,0 +1,15 @@
+pub enum Variant {
+    Bech32,
+    Bech32m,
+}
+
+/// Return the six five-bit checksum digits for a Bech32 or Bech32m encoding.
+/// Validates the ASCII HRP and 1023-character BCH code length. The caller
+/// owns the printable alphabet and any enclosing address representation.
+pub fn digits(
+    variant: Variant,
+    hrp: &[u8],
+    hrp_len: usize,
+    data: &[u8],
+    size: usize,
+) -> Option<[u8; 6]>;

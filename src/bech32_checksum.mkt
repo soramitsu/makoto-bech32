@@ -1,0 +1,122 @@
+fn feed(state: u32, value: u8) -> u32 {
+    let high = state >> 25;
+    let mut next = ((state & 0x01ffffff) << 5) ^ (value as u32);
+    let generators = [0x3b6a57b2u32, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    let mut i: usize = 0;
+    while i < 5
+        decreases 5 - i
+    {
+        if ((high >> (i as u32)) & 1) != 0 {
+            next = next ^ generators[i];
+        }
+        i += 1;
+    }
+    next
+}
+
+pub fn digits(
+    variant: Variant,
+    hrp: &[u8],
+    hrp_len: usize,
+    data: &[u8],
+    size: usize,
+) -> Option<[u8; 6]> {
+    if hrp_len == 0
+        || hrp_len > 83
+        || hrp_len > hrp.len()
+        || size > data.len()
+        || size > 635
+        || hrp_len + 7 + (size * 8 + 4) / 5 > 1023 {
+        return None;
+    }
+    let mut state: u32 = 1;
+    let mut upper = false;
+    let mut lower = false;
+    let mut i: usize = 0;
+    while i < hrp_len
+        decreases hrp_len - i
+    {
+        let c = hrp[i];
+        if c < 33 || c > 126 {
+            return None;
+        }
+        let capital = c >= 65 && c <= 90;
+        upper = upper || capital;
+        lower = lower || (c >= 97 && c <= 122);
+        if upper && lower {
+            return None;
+        }
+        let normalized = if capital { c + 32 } else { c };
+        state = feed(state, normalized >> 5);
+        i += 1;
+    }
+    state = feed(state, 0);
+    i = 0;
+    while i < hrp_len
+        decreases hrp_len - i
+    {
+        state = feed(state, hrp[i] & 31);
+        i += 1;
+    }
+    let mut bits: u32 = 0;
+    let mut remaining: u32 = 0;
+    i = 0;
+    while i < size
+        decreases size - i
+    {
+        bits = ((bits & 15) << 8) | (data[i] as u32);
+        remaining += 8;
+        while remaining >= 5
+            decreases remaining
+        {
+            remaining -= 5;
+            state = feed(state, ((bits >> remaining) & 31) as u8);
+        }
+        i += 1;
+    }
+    if remaining > 0 {
+        state = feed(state, ((bits << (5 - remaining)) & 31) as u8);
+    }
+    i = 0;
+    while i < 6
+        decreases 6 - i
+    {
+        state = feed(state, 0);
+        i += 1;
+    }
+    let residue = state
+        ^ match variant {
+            Variant::Bech32 => 1u32,
+            Variant::Bech32m => 0x2bc830a3u32,
+        };
+    let mut out = [0u8; 6];
+    i = 0;
+    while i < 6
+        decreases 6 - i
+    {
+        out[i] = ((residue >> (5 * (5 - i) as u32)) & 31) as u8;
+        i += 1;
+    }
+    Some(out)
+}
+
+#[test]
+fn bip173_and_bip350_empty_payload_vectors() {
+    let upper = b"A";
+    let lower = b"a";
+    let empty = b"";
+    let b = digits(Variant::Bech32, &upper, 1, &empty, 0);
+    let m = digits(Variant::Bech32m, &lower, 1, &empty, 0);
+    // A12UEL5L and A1LQFN3A.
+    assert b == Some([10u8, 28, 25, 31, 20, 31]) && m == Some([31u8, 0, 9, 19, 17, 29]);
+}
+
+#[test]
+fn invalid_hrp_and_excessive_code_length_are_refused() {
+    let mixed = b"aB";
+    let input = [0u8; 635];
+    let invalid = digits(Variant::Bech32, &mixed, 2, &input, 0);
+    let too_long = digits(Variant::Bech32m, &mixed, 1, &input, 635);
+    let fits = digits(Variant::Bech32m, &mixed, 1, &input, 634);
+    assert invalid == None && too_long == None && fits != None;
+}

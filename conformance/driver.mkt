@@ -1,0 +1,37 @@
+use bech32_checksum::Variant;
+
+fn byte() -> u8 uses io {
+    match read_byte() { Some(b) => b, None => { assert false; return 0; } }
+}
+
+fn take(out: &mut [u8], n: usize) uses io {
+    assert n <= out.len();
+    let mut i: usize = 0;
+    while i < n decreases n - i { out[i] = byte(); i += 1; }
+}
+
+pub fn main() -> u8 uses io {
+    let mut cases: usize = 0;
+    while cases < 496 decreases 496 - cases {
+        let tag = byte();
+        let variant = if tag == 0 { Variant::Bech32 } else { Variant::Bech32m };
+        let len = byte() as usize;
+        let mut hrp = [0u8; 83];
+        take(&mut hrp, len);
+        let lo = byte() as usize;
+        let hi = byte() as usize;
+        let size = lo + hi * 256;
+        let mut data = [0u8; 635];
+        take(&mut data, size);
+        let actual = bech32_checksum::digits(variant, &hrp, len, &data, size);
+        if byte() == 1 {
+            let mut expected = [0u8; 6];
+            take(&mut expected, 6);
+            assert actual == Some(expected);
+        } else { assert actual == None; }
+        cases += 1;
+    }
+    let end = read_byte(); assert end == None;
+    print_uint(cases as u64); println();
+    0
+}
